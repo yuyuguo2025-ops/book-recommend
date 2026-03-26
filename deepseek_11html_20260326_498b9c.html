@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI图书推荐系统 - 机房版</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Segoe UI', 'PingFang SC', Roboto, sans-serif;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+        .header h1 { font-size: 2.5rem; margin-bottom: 10px; text-shadow: 2px 2px 4px rgba(0,0,0,0.2); }
+        .header p { font-size: 1rem; opacity: 0.95; }
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        .card h3 {
+            color: #333;
+            margin-bottom: 20px;
+            border-left: 4px solid #667eea;
+            padding-left: 15px;
+        }
+        .seat-map {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 8px;
+            margin-top: 15px;
+            overflow-x: auto;
+        }
+        .row-label {
+            background: #e0e0e0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            border-radius: 8px;
+            padding: 10px;
+        }
+        .seat {
+            background: #f0f0f0;
+            padding: 12px 5px;
+            text-align: center;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+            border: 2px solid #ddd;
+        }
+        .seat:hover { transform: scale(1.02); background: #e0e0e0; }
+        .seat.selected { background: #667eea; color: white; border-color: #ff9800; }
+        .seat.submitted { background: #4caf50; color: white; cursor: default; opacity: 0.8; }
+        .seat.submitted::after { content: " ✓"; }
+        .interest-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+        .interest-card {
+            background: linear-gradient(135deg, #f8f9fa 0%, #fff 100%);
+            padding: 20px;
+            text-align: center;
+            border-radius: 15px;
+            cursor: pointer;
+            border: 3px solid transparent;
+            transition: 0.2s;
+        }
+        .interest-card:hover { transform: translateY(-3px); box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .interest-card.selected { border-color: #667eea; background: #e8eaf6; }
+        .interest-emoji { font-size: 40px; }
+        .interest-name { font-size: 18px; font-weight: bold; margin: 10px 0; }
+        .interest-desc { font-size: 12px; color: #666; }
+        .book-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .book-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 12px;
+            border-left: 4px solid #667eea;
+        }
+        .book-title { font-size: 18px; font-weight: bold; margin-bottom: 5px; }
+        .book-author { font-size: 12px; color: #666; margin: 5px 0; }
+        .book-desc { font-size: 12px; color: #888; }
+        .similar-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .similar-card {
+            background: #fff9c4;
+            padding: 12px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+        }
+        .stat-card {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 20px;
+            text-align: center;
+            border-radius: 12px;
+        }
+        .stat-number { font-size: 32px; font-weight: bold; }
+        .tabs {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .tab-btn {
+            padding: 12px 28px;
+            background: rgba(255,255,255,0.9);
+            border: none;
+            border-radius: 40px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 15px;
+            transition: all 0.3s;
+        }
+        .tab-btn.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .btn {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 30px;
+            font-size: 16px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 15px;
+            font-weight: bold;
+        }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .warning {
+            background: #fff3cd;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            border-left: 4px solid #ffc107;
+        }
+        .current-user {
+            background: linear-gradient(135deg, #ff9800, #ff5722);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 30px;
+            display: inline-block;
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+        .info-text {
+            background: #e3f2fd;
+            padding: 12px;
+            border-radius: 8px;
+            margin: 15px 0;
+            text-align: center;
+        }
+        @media (max-width: 768px) {
+            .seat-map { grid-template-columns: repeat(9, minmax(55px, 1fr)); gap: 4px; }
+            .seat { padding: 8px 2px; font-size: 10px; }
+            .interest-card { padding: 15px; }
+            .tab-btn { padding: 8px 16px; font-size: 12px; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>📚 AI图书推荐系统</h1>
+        <p>点击你的座位 → 选择兴趣类别 → 获取个性化图书推荐</p>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="showTab('seats')">💺 座位表</button>
+        <button class="tab-btn" onclick="showTab('interest')">🎯 选择兴趣</button>
+        <button class="tab-btn" onclick="showTab('similar')">🤝 相似同学</button>
+        <button class="tab-btn" onclick="showTab('stats')">📊 班级统计</button>
+        <button class="tab-btn" onclick="showTab('reset')">🔄 重置数据</button>
+    </div>
+
+    <!-- 座位表 -->
+    <div id="tab-seats" class="tab-content active">
+        <div class="card">
+            <h3>💺 机房座位图 (8列 × 6行)</h3>
+            <div class="warning">⚠️ 点击你的座位开始选择兴趣，每位同学只能提交一次！数据保存在浏览器中</div>
+            <div id="seatMap"></div>
+            <div id="seatMsg" style="margin-top: 15px; text-align: center;"></div>
+        </div>
+    </div>
+
+    <!-- 选择兴趣 -->
+    <div id="tab-interest" class="tab-content">
+        <div class="card">
+            <h3>🎯 选择你的兴趣类别</h3>
+            <div id="interestUser"></div>
+            <div id="submittedAlert" style="display:none;" class="warning">⚠️ 你已经提交过了！每位同学只能提交一次</div>
+            <div id="interests" class="interest-grid"></div>
+            <div style="text-align: center; margin: 15px 0;">
+                <span id="selectedShow" style="background:#f0f0f0; padding:8px 20px; border-radius:20px;">未选择</span>
+            </div>
+            <button id="submitBtn" class="btn" onclick="submitInterest()">📤 提交并获取推荐</button>
+        </div>
+        <div id="bookRec" style="display:none;">
+            <div class="card">
+                <h3>🎯 AI为你精选的图书</h3>
+                <div id="bookList" class="book-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 相似同学 -->
+    <div id="tab-similar" class="tab-content">
+        <div class="card">
+            <h3>🤝 与你兴趣相似的同学</h3>
+            <div id="similarList" class="similar-list"></div>
+        </div>
+    </div>
+
+    <!-- 班级统计 -->
+    <div id="tab-stats" class="tab-content">
+        <div class="card">
+            <h3>📊 班级兴趣分布</h3>
+            <div id="statsData"></div>
+        </div>
+    </div>
+
+    <!-- 重置数据 -->
+    <div id="tab-reset" class="tab-content">
+        <div class="card">
+            <h3>🔄 重置所有数据</h3>
+            <div class="warning">⚠️ 警告：这将清除所有同学提交的兴趣数据，不可恢复！</div>
+            <button class="btn" onclick="resetAllData()" style="background: #f44336;">🗑️ 清空所有数据</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 6大兴趣类别
+    const INTERESTS = [
+        { id: 1, name: "🔬 科学探索", emoji: "🔬", desc: "物理、化学、天文、生物等科学知识" },
+        { id: 2, name: "💻 编程科技", emoji: "💻", desc: "编程、人工智能、游戏设计、科技未来" },
+        { id: 3, name: "📖 文学故事", emoji: "📖", desc: "小说、童话、诗歌、散文等文学作品" },
+        { id: 4, name: "🎨 艺术人文", emoji: "🎨", desc: "历史、文化、艺术、人物传记" },
+        { id: 5, name: "⚡ 冒险挑战", emoji: "⚡", desc: "冒险、推理、刺激、烧脑挑战" },
+        { id: 6, name: "😊 轻松生活", emoji: "😊", desc: "轻松有趣、温暖感人、健康生活" }
+    ];
+    
+    // 图书数据库
+    const BOOKS = {
+        "🔬 科学探索": [
+            { title: "这就是物理", author: "约瑟夫·米森", desc: "用漫画方式讲解物理知识，让力学、光学、电学变得有趣。", cover: "⚛️" },
+            { title: "恐龙帝国", author: "史蒂夫·布鲁萨特", desc: "探索恐龙世界的奥秘，了解史前巨兽的生活。", cover: "🦖" },
+            { title: "时间简史", author: "史蒂芬·霍金", desc: "用通俗语言解读宇宙的奥秘，探索时间和空间的本质。", cover: "⏰" },
+            { title: "万物简史", author: "比尔·布莱森", desc: "从宇宙大爆炸到现代科学，万物起源的奇妙之旅。", cover: "🔬" }
+        ],
+        "💻 编程科技": [
+            { title: "DK编程真好玩", author: "DK出版社", desc: "用Scratch图形化编程，零基础也能轻松入门编程世界。", cover: "💻" },
+            { title: "人工智能真好玩", author: "少儿编程团队", desc: "图文并茂地介绍人工智能的原理与应用，带你走进AI世界。", cover: "🤖" },
+            { title: "游戏设计入门", author: "游戏设计工作室", desc: "从零开始学习游戏设计，创造属于自己的小游戏。", cover: "🎮" }
+        ],
+        "📖 文学故事": [
+            { title: "小王子", author: "圣埃克苏佩里", desc: "关于爱与责任的童话，感动无数读者的经典之作。", cover: "🌟" },
+            { title: "三体：黑暗森林", author: "刘慈欣", desc: "中国科幻巅峰之作，探索宇宙文明与黑暗森林法则。", cover: "🌌" },
+            { title: "海底两万里", author: "凡尔纳", desc: "科幻冒险经典，跟随尼摩船长探索海底世界。", cover: "🌊" }
+        ],
+        "🎨 艺术人文": [
+            { title: "梵高传", author: "欧文·斯通", desc: "艺术大师梵高的传奇人生，感受艺术的魅力。", cover: "🎨" },
+            { title: "人类群星闪耀时", author: "茨威格", desc: "决定人类历史的14个瞬间，震撼人心的传记故事。", cover: "🏅" },
+            { title: "敦煌奇幻之旅", author: "常怡", desc: "穿越时空的奇幻故事，探索敦煌莫高窟的秘密。", cover: "🐫" }
+        ],
+        "⚡ 冒险挑战": [
+            { title: "福尔摩斯探案集", author: "柯南·道尔", desc: "经典侦探故事，锻炼逻辑思维和观察力。", cover: "🔍" },
+            { title: "哈利波特与魔法石", author: "J.K.罗琳", desc: "魔法世界的冒险，友谊与勇气的传奇。", cover: "⚡" },
+            { title: "鲁滨逊漂流记", author: "笛福", desc: "荒岛求生传奇，展现人类的生存智慧。", cover: "🏝️" }
+        ],
+        "😊 轻松生活": [
+            { title: "运动改造大脑", author: "约翰·瑞迪", desc: "科学揭示运动如何提升学习力、注意力和记忆力。", cover: "🏃" },
+            { title: "解忧杂货店", author: "东野圭吾", desc: "温暖治愈的故事，连接过去与未来的神奇杂货店。", cover: "📮" },
+            { title: "瓦尔登湖", author: "梭罗", desc: "简单生活的哲学，回归自然的思考。", cover: "🏞️" }
+        ]
+    };
+    
+    // 生成48个座位 (8列 x 6行)
+    const SEATS = [];
+    for (let row = 1; row <= 6; row++) {
+        for (let col = 1; col <= 8; col++) {
+            let seatNum = (row - 1) * 8 + col;
+            SEATS.push({
+                id: seatNum.toString().padStart(2, '0'),
+                row: row,
+                col: col,
+                label: `${row}排${col}座`
+            });
+        }
+    }
+    
+    // 数据存储key
+    const STORAGE_KEY = 'ai_book_recommend_data';
+    
+    // 加载数据
+    function loadData() {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+            return JSON.parse(saved);
+        }
+        return { students: [] };
+    }
+    
+    // 保存数据
+    function saveData(data) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+    
+    let currentData = loadData();
+    let selectedSeat = null;
+    let selectedInterest = null;
+    let isSubmitted = false;
+    
+    // 获取已提交的座位
+    function getSubmittedSeats() {
+        return currentData.students.map(s => s.seat);
+    }
+    
+    // 渲染座位表
+    function renderSeats() {
+        const container = document.getElementById('seatMap');
+        if (!container) return;
+        
+        let html = '<div class="seat-map">';
+        html += '<div class="row-label"></div>';
+        for (let c = 1; c <= 8; c++) {
+            html += `<div class="row-label" style="background:#d9e2ec;">${c}列</div>`;
+        }
+        html += '</div>';
+        
+        const submitted = getSubmittedSeats();
+        
+        for (let r = 1; r <= 6; r++) {
+            html += '<div class="seat-map">';
+            html += `<div class="row-label">${r}排</div>`;
+            const rowSeats = SEATS.filter(s => s.row === r);
+            rowSeats.forEach(seat => {
+                const isSub = submitted.includes(seat.id);
+                const isSel = selectedSeat === seat.id;
+                html += `<div class="seat ${isSub ? 'submitted' : ''} ${isSel ? 'selected' : ''}" onclick="selectSeat('${seat.id}')">
+                    ${seat.id}<br><span style="font-size:10px;">${seat.label}</span>
+                </div>`;
+            });
+            html += '</div>';
+        }
+        container.innerHTML = html;
+    }
+    
+    function selectSeat(id) {
+        const submitted = getSubmittedSeats();
+        if (submitted.includes(id)) {
+            alert('这个座位已经提交过了！');
+            return;
+        }
+        selectedSeat = id;
+        selectedInterest = null;
+        isSubmitted = false;
+        renderSeats();
+        
+        const seat = SEATS.find(s => s.id === id);
+        document.getElementById('interestUser').innerHTML = `<div class="current-user">✅ 当前登录：${seat.label}</div>`;
+        document.getElementById('submittedAlert').style.display = 'none';
+        document.getElementById('bookRec').style.display = 'none';
+        document.getElementById('submitBtn').disabled = false;
+        renderInterests();
+        showTab('interest');
+    }
+    
+    function renderInterests() {
+        const container = document.getElementById('interests');
+        if (!container) return;
+        container.innerHTML = INTERESTS.map(i => `
+            <div class="interest-card ${selectedInterest === i.name ? 'selected' : ''}" onclick="selectInterest('${i.name}')">
+                <div class="interest-emoji">${i.emoji}</div>
+                <div class="interest-name">${i.name}</div>
+                <div class="interest-desc">${i.desc}</div>
+            </div>
+        `).join('');
+        document.getElementById('selectedShow').innerHTML = selectedInterest ? `已选：${selectedInterest}` : '未选择';
+    }
+    
+    function selectInterest(name) {
+        if (isSubmitted) return;
+        selectedInterest = name;
+        renderInterests();
+    }
+    
+    function submitInterest() {
+        if (!selectedSeat) {
+            alert('请先点击座位！');
+            showTab('seats');
+            return;
+        }
+        if (!selectedInterest) {
+            alert('请选择兴趣类别！');
+            return;
+        }
+        
+        const submitted = getSubmittedSeats();
+        if (submitted.includes(selectedSeat)) {
+            alert('你已经提交过了！');
+            return;
+        }
+        
+        // 保存数据
+        currentData.students.push({
+            seat: selectedSeat,
+            interest: selectedInterest,
+            time: new Date().toLocaleString()
+        });
+        saveData(currentData);
+        
+        isSubmitted = true;
+        renderSeats();
+        document.getElementById('submitBtn').disabled = true;
+        document.getElementById('submittedAlert').style.display = 'block';
+        
+        // 显示推荐图书
+        const books = BOOKS[selectedInterest] || [];
+        if (books.length) {
+            document.getElementById('bookList').innerHTML = books.map(b => `
+                <div class="book-card">
+                    <div class="book-title">${b.cover} ${b.title}</div>
+                    <div class="book-author">${b.author}</div>
+                    <div class="book-desc">${b.desc}</div>
+                </div>
+            `).join('');
+            document.getElementById('bookRec').style.display = 'block';
+        }
+        
+        alert(`✓ 提交成功！${SEATS.find(s=>s.id===selectedSeat).label} 选择了 ${selectedInterest}`);
+    }
+    
+    function loadSimilar() {
+        if (!selectedSeat) {
+            document.getElementById('similarList').innerHTML = '<div class="info-text">请先选择座位</div>';
+            return;
+        }
+        
+        const target = currentData.students.find(s => s.seat === selectedSeat);
+        if (!target) {
+            document.getElementById('similarList').innerHTML = '<div class="info-text">请先提交你的兴趣</div>';
+            return;
+        }
+        
+        const similar = currentData.students.filter(s => 
+            s.seat !== selectedSeat && s.interest === target.interest
+        );
+        
+        if (similar.length) {
+            document.getElementById('similarList').innerHTML = similar.map(s => {
+                const seat = SEATS.find(se => se.id === s.seat);
+                return `
+                    <div class="similar-card">
+                        <strong>${seat ? seat.label : s.seat}</strong><br>
+                        兴趣：${s.interest}<br>
+                        <span style="font-size:11px; color:#666;">${s.time}</span>
+                    </div>
+                `;
+            }).join('');
+        } else {
+            document.getElementById('similarList').innerHTML = '<div class="info-text">暂无相似同学，让更多同学来提交吧~</div>';
+        }
+    }
+    
+    function loadStats() {
+        const students = currentData.students;
+        if (!students.length) {
+            document.getElementById('statsData').innerHTML = '<div class="info-text">暂无数据，请同学们先提交兴趣~</div>';
+            return;
+        }
+        
+        // 统计各兴趣人数
+        const stats = {};
+        students.forEach(s => {
+            stats[s.interest] = (stats[s.interest] || 0) + 1;
+        });
+        
+        document.getElementById('statsData').innerHTML = `
+            <div class="stats-grid">
+                <div class="stat-card"><div class="stat-number">${students.length}</div><div>参与人数</div></div>
+                <div class="stat-card"><div class="stat-number">${Object.keys(stats).length}</div><div>兴趣类别</div></div>
+            </div>
+            <div class="interest-grid" style="margin-top:20px;">
+                ${Object.entries(stats).map(([name, count]) => {
+                    const interest = INTERESTS.find(i => i.name === name);
+                    return `<div class="interest-card" style="cursor:default;">
+                        <div class="interest-emoji">${interest ? interest.emoji : '📚'}</div>
+                        <div class="interest-name">${name}</div>
+                        <div style="font-size:24px; font-weight:bold; color:#667eea;">${count}人</div>
+                    </div>`;
+                }).join('')}
+            </div>
+        `;
+    }
+    
+    function resetAllData() {
+        if (confirm('⚠️ 确定要清空所有数据吗？这将删除所有同学提交的兴趣，不可恢复！')) {
+            currentData = { students: [] };
+            saveData(currentData);
+            selectedSeat = null;
+            selectedInterest = null;
+            isSubmitted = false;
+            renderSeats();
+            renderInterests();
+            document.getElementById('interestUser').innerHTML = '';
+            document.getElementById('submittedAlert').style.display = 'none';
+            document.getElementById('bookRec').style.display = 'none';
+            document.getElementById('similarList').innerHTML = '';
+            document.getElementById('statsData').innerHTML = '';
+            alert('✓ 所有数据已清空');
+            showTab('seats');
+        }
+    }
+    
+    function showTab(tabName) {
+        document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.getElementById(`tab-${tabName}`).classList.add('active');
+        event.target.classList.add('active');
+        
+        if (tabName === 'similar') loadSimilar();
+        if (tabName === 'stats') loadStats();
+        if (tabName === 'seats') renderSeats();
+    }
+    
+    // 初始化
+    renderSeats();
+    renderInterests();
+</script>
+</body>
+</html>
